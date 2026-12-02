@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WorkBuddy 对话导出工具</title>
+<style>
+:root {
+  --bg: #f4f6fa;
+  --panel: #ffffff;
+  --panel-alt: #f8fafc;
+  --border: #e2e8f0;
+  --text: #0f172a;
+  --muted: #64748b;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-soft: #eff6ff;
+  --success: #16a34a;
+  --danger: #dc2626;
+  --radius: 10px;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+}
+header {
+  height: 56px;
+  padding: 0 20px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-shrink: 0;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 16px;
+}
+.brand-badge {
+  background: linear-gradient(135deg, #2563eb, #4f46e5);
+  color: #fff;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+}
+.tabs {
+  display: flex;
+  gap: 6px;
+  background: var(--panel-alt);
+  padding: 4px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+}
+.tab {
+  border: none;
+  background: transparent;
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tab.active {
+  background: var(--panel);
+  color: var(--primary);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+.tab .cnt {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--border);
+  color: var(--text);
+}
+.tab.active .cnt { background: var(--primary-soft); color: var(--primary); }
+.header-right { display: flex; gap: 8px; align-items: center; }
+
+.btn {
+  padding: 7px 13px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all .15s;
+}
+.btn:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.btn-primary:hover:not(:disabled) { background: var(--primary-hover); color: #fff; }
+.btn-sm { padding: 5px 10px; font-size: 12px; }
+
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 380px 1fr;
+}
+.left-pane {
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.filters {
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.search-input, .select-input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+  outline: none;
+  background: var(--panel);
+  color: var(--text);
+}
+.search-input:focus, .select-input:focus { border-color: var(--primary); }
+.filter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.filter-row label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+
+.dropzone {
+  margin: 10px 12px 0;
+  padding: 10px 12px;
+  border: 1.5px dashed #94a3b8;
+  border-radius: 9px;
+  background: var(--panel-alt);
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+  transition: all .15s;
+}
+.dropzone:hover, .dropzone.dragover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.session-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+}
+.session-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  margin-bottom: 4px;
+  transition: background .12s;
+}
+.session-item:hover { background: var(--panel-alt); }
+.session-item.selected {
+  background: var(--primary-soft);
+  border-color: #bfdbfe;
+}
+.session-chk { margin-top: 3px; cursor: pointer; flex-shrink: 0; }
+.session-body { flex: 1; min-width: 0; }
+.session-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  margin-bottom: 4px;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.session-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.pill {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.pill-wb { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+.pill-cb { background: #f0fdf4; color: #15803d; border-color: #bbf7d0; }
+.pill-up { background: #fef3c7; color: #b45309; border-color: #fde68a; }
+.pill-del { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+
+.batch-bar {
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--panel-alt);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.right-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+}
+.toolbar {
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.toolbar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.active-title {
+  font-size: 15px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 520px;
+}
+.active-stats { font-size: 12px; color: var(--muted); }
+.export-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.options-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: center;
+  font-size: 12.5px;
+  color: var(--text);
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+.options-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.num-input {
+  width: 68px;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.preview-wrap {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.preview-frame {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: #fff;
+}
+.empty-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+}
+.empty-state h2 { margin: 0; font-size: 18px; color: var(--text); }
+.toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  background: #0f172a;
+  color: #fff;
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25);
+  opacity: 0;
+  transform: translateY(10px);
+  transition: all .2s;
+  pointer-events: none;
+  z-index: 99;
+}
+.toast.show { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span class="brand-badge">WB</span>
+    <span>WorkBuddy 对话导出工具</span>
+  </div>
+  <div class="tabs" id="sourceTabs">
+    <button class="tab active" data-source="workbuddy">WorkBuddy <span class="cnt" id="cnt-wb">0</span></button>
+    <button class="tab" data-source="codebuddy">CodeBuddy <span class="cnt" id="cnt-cb">0</span></button>
+    <button class="tab" data-source="uploaded">已导入文件 <span class="cnt" id="cnt-up">0</span></button>
+    <button class="tab" data-source="all">全部 <span class="cnt" id="cnt-all">0</span></button>
+  </div>
+  <div class="header-right">
+    <button class="btn btn-sm" id="btnRefresh">刷新列表</button>
+    <button class="btn btn-sm" id="btnOpenExportDir">打开导出目录</button>
+  </div>
+</header>
+
+<div class="workspace">
+  <aside class="left-pane">
+    <div class="dropzone" id="dropzone">
+      拖拽或点击导入官方导出的 <strong>.zip</strong> / <strong>.jsonl</strong> 对话文件
+      <input type="file" id="fileInput" accept=".zip,.jsonl" multiple style="display:none">
+    </div>
+    <div class="filters">
+      <input type="text" class="search-input" id="searchInput" placeholder="搜索标题、会话 ID、工作区、模型...">
+      <select class="select-input" id="workspaceSelect">
+        <option value="">全部工作区</option>
+      </select>
+      <div class="filter-row">
+        <label><input type="checkbox" id="chkDeleted"> 显示已删除会话</label>
+        <label><input type="checkbox" id="chkSelectAll"> 全选当前列表</label>
+      </div>
+    </div>
+    <div class="session-list" id="sessionList"></div>
+    <div class="batch-bar">
+      <span id="batchCount">已选 0 个会话</span>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <select class="select-input" id="batchFormat" style="width:auto;padding:4px 8px;font-size:12px;">
+          <option value="md">Markdown (.md)</option>
+          <option value="html">独立 HTML (.html)</option>
+          <option value="json">结构化 JSON</option>
+          <option value="raw">原件归档 (.zip)</option>
+        </select>
+        <button class="btn btn-primary btn-sm" id="btnBatchZip" disabled>打包下载</button>
+        <button class="btn btn-sm" id="btnBatchSave" disabled>存到本地</button>
+      </div>
+    </div>
+  </aside>
+
+  <section class="right-pane">
+    <div class="toolbar">
+      <div class="toolbar-top">
+        <div style="min-width:0;">
+          <div class="active-title" id="activeTitle">请选择左侧会话，或拖入 .zip / .jsonl 文件</div>
+          <div class="active-stats" id="activeStats">支持一键导出 Markdown、独立离线 HTML（可打印 PDF）、结构化 JSON 与原始归档 ZIP</div>
+        </div>
+        <div class="export-btns">
+          <button class="btn btn-primary btn-sm" id="btnExpMd" disabled>导出 Markdown</button>
+          <button class="btn btn-sm" id="btnExpHtml" disabled>导出 HTML / PDF</button>
+          <button class="btn btn-sm" id="btnExpJson" disabled>导出 JSON</button>
+          <button class="btn btn-sm" id="btnExpRaw" disabled>原件 ZIP</button>
+          <button class="btn btn-sm" id="btnOpenCwd" disabled>打开工作区</button>
+        </div>
+      </div>
+      <div class="options-row" id="optionsRow">
+        <label><input type="checkbox" id="optReasoning" checked> 思考过程</label>
+        <label><input type="checkbox" id="optTools" checked> 工具调用</label>
+        <label><input type="checkbox" id="optToolResults" checked> 工具返回</label>
+        <label><input type="checkbox" id="optExpandPersisted"> 展开超大工具归档</label>
+        <label><input type="checkbox" id="optTimestamps" checked> 时间戳</label>
+        <label><input type="checkbox" id="optMeta" checked> 元信息头</label>
+        <label><input type="checkbox" id="optSysEvents"> 系统事件</label>
+        <label><input type="checkbox" id="optSysReminders"> 系统提示词</label>
+        <label>工具结果截断 <input type="number" class="num-input" id="optMaxResult" value="6000" min="0" step="1000" title="0 表示不截断"></label>
+      </div>
+    </div>
+    <div class="preview-wrap">
+      <iframe class="preview-frame" id="previewFrame" style="display:none;"></iframe>
+      <div class="empty-state" id="emptyState">
+        <h2>WorkBuddy 对话实时预览</h2>
+        <div>点击左侧任意会话即可实时预览，调整上方选项可即时过滤思考过程、工具调用与截断长度。</div>
+        <div style="font-size:12px;">提示：导出为 HTML 后，点击页面右上角「打印 / 存为 PDF」即可获得排版精美的 PDF 文档。</div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const state = {
+  source: 'workbuddy',
+  sessions: [],
+  active: null,
+  checked: new Map(), // key: source:id -> {id, source}
+  defaultExportDir: '',
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showToast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+function fmtTime(ms) {
+  if (!ms) return '';
+  const d = new Date(ms);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function fmtSize(bytes) {
+  if (!bytes) return '0 B';
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+}
+
+function getOptions() {
+  return {
+    include_reasoning: $('optReasoning').checked,
+    include_tool_calls: $('optTools').checked,
+    include_tool_results: $('optToolResults').checked,
+    expand_persisted_outputs: $('optExpandPersisted').checked,
+    include_timestamps: $('optTimestamps').checked,
+    include_metadata: $('optMeta').checked,
+    include_system_events: $('optSysEvents').checked,
+    include_system_reminders: $('optSysReminders').checked,
+    max_tool_result_chars: parseInt($('optMaxResult').value || '0', 10) || 0,
+    max_tool_args_chars: 4000,
+    embed_images: true,
+  };
+}
+
+function optionsQueryString() {
+  const opts = getOptions();
+  const params = new URLSearchParams();
+  Object.entries(opts).forEach(([k, v]) => params.set(k, String(v)));
+  return params.toString();
+}
+
+async function fetchSessions() {
+  const params = new URLSearchParams({
+    source: state.source,
+    include_deleted: $('chkDeleted').checked ? '1' : '0',
+    q: $('searchInput').value.trim(),
+    workspace: $('workspaceSelect').value,
+  });
+  const res = await fetch('/api/sessions?' + params.toString());
+  const data = await res.json();
+  state.sessions = data.sessions || [];
+  state.defaultExportDir = (data.paths && data.paths.default_export_dir) || '';
+
+  $('cnt-wb').textContent = data.counts.workbuddy;
+  $('cnt-cb').textContent = data.counts.codebuddy;
+  $('cnt-up').textContent = data.counts.uploaded;
+  $('cnt-all').textContent = data.counts.all;
+
+  // Preserve current workspace selection while refreshing dropdown
+  const curWs = $('workspaceSelect').value;
+  const wsSel = $('workspaceSelect');
+  wsSel.innerHTML = '<option value="">全部工作区 (' + data.workspaces.length + ')</option>';
+  data.workspaces.forEach(w => {
+    const opt = document.createElement('option');
+    opt.value = w;
+    opt.textContent = w;
+    if (w === curWs) opt.selected = true;
+    wsSel.appendChild(opt);
+  });
+
+  renderList();
+}
+
+function renderList() {
+  const list = $('sessionList');
+  list.innerHTML = '';
+  if (!state.sessions.length) {
+    list.innerHTML = '<div style="padding:28px 14px;text-align:center;color:var(--muted);font-size:13px;">未找到匹配的对话记录</div>';
+    updateBatchBar();
+    return;
+  }
+  state.sessions.forEach(s => {
+    const key = `${s.source}:${s.id}`;
+    const item = document.createElement('div');
+    item.className = 'session-item' + (state.active && state.active.id === s.id && state.active.source === s.source ? ' selected' : '');
+
+    const chk = document.createElement('input');
+    chk.type = 'checkbox';
+    chk.className = 'session-chk';
+    chk.checked = state.checked.has(key);
+    chk.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (chk.checked) state.checked.set(key, { id: s.id, source: s.source });
+      else state.checked.delete(key);
+      updateBatchBar();
+    });
+
+    const body = document.createElement('div');
+    body.className = 'session-body';
+
+    const title = document.createElement('div');
+    title.className = 'session-title';
+    title.textContent = s.display_title;
+
+    const meta = document.createElement('div');
+    meta.className = 'session-meta';
+    const srcPill = document.createElement('span');
+    srcPill.className = 'pill ' + (s.source === 'workbuddy' ? 'pill-wb' : s.source === 'codebuddy' ? 'pill-cb' : 'pill-up');
+    srcPill.textContent = s.source === 'workbuddy' ? 'WorkBuddy' : s.source === 'codebuddy' ? 'CodeBuddy' : '已导入';
+    meta.appendChild(srcPill);
+
+    if (s.deleted) {
+      const delP = document.createElement('span');
+      delP.className = 'pill pill-del';
+      delP.textContent = '已删除';
+      meta.appendChild(delP);
+    }
+    const timeSpan = document.createElement('span');
+    timeSpan.textContent = fmtTime(s.updated_at || s.created_at);
+    meta.appendChild(timeSpan);
+
+    const sizeSpan = document.createElement('span');
+    sizeSpan.textContent = fmtSize(s.file_size);
+    meta.appendChild(sizeSpan);
+
+    body.appendChild(title);
+    body.appendChild(meta);
+    item.appendChild(chk);
+    item.appendChild(body);
+    item.addEventListener('click', () => selectSession(s));
+    list.appendChild(item);
+  });
+  updateBatchBar();
+}
+
+function updateBatchBar() {
+  const n = state.checked.size;
+  $('batchCount').textContent = `已选 ${n} 个会话`;
+  $('btnBatchZip').disabled = n === 0;
+  $('btnBatchSave').disabled = n === 0;
+}
+
+async function selectSession(s) {
+  state.active = s;
+  renderList();
+  $('activeTitle').textContent = s.display_title;
+  $('activeStats').textContent = '正在加载会话统计与预览...';
+  ['btnExpMd', 'btnExpHtml', 'btnExpJson'].forEach(id => $(id).disabled = false);
+  $('btnExpRaw').disabled = s.source === 'uploaded';
+  $('btnOpenCwd').disabled = !s.cwd;
+
+  try {
+    const res = await fetch(`/api/session/${encodeURIComponent(s.id)}?source=${encodeURIComponent(s.source)}`);
+    const detail = await res.json();
+    if (detail.stats) {
+      const st = detail.stats;
+      const models = (detail.models || []).join(', ') || '未知模型';
+      $('activeStats').textContent =
+        `${st.user_turns} 轮提问 · ${st.assistant_messages} 条回复 · ${st.tool_calls} 次工具调用 · ` +
+        `${st.reasoning_blocks} 段思考 · 模型: ${models}`;
+    }
+  } catch (e) {
+    $('activeStats').textContent = '统计加载失败';
+  }
+  refreshPreview();
+}
+
+function refreshPreview() {
+  if (!state.active) return;
+  const s = state.active;
+  const url = `/api/preview/${encodeURIComponent(s.id)}?source=${encodeURIComponent(s.source)}&${optionsQueryString()}`;
+  $('emptyState').style.display = 'none';
+  const frame = $('previewFrame');
+  frame.style.display = 'block';
+  frame.src = url;
+}
+
+function downloadSingle(format) {
+  if (!state.active) return;
+  const s = state.active;
+  const url = `/api/export/${encodeURIComponent(s.id)}?format=${format}&source=${encodeURIComponent(s.source)}&${optionsQueryString()}`;
+  window.location.href = url;
+  showToast(`正在下载 ${format.toUpperCase()} 文件...`);
+}
+
+async function uploadFiles(files) {
+  if (!files || !files.length) return;
+  let totalAdded = 0;
+  let firstAdded = null;
+  for (const file of files) {
+    showToast(`正在解析 ${file.name}...`);
+    const res = await fetch('/api/upload', {
+      method: 'POST',
+      headers: { 'X-Filename': encodeURIComponent(file.name) },
+      body: file,
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.error || '导入失败');
+      continue;
+    }
+    totalAdded += (data.added || []).length;
+    if (!firstAdded && data.added && data.added.length) firstAdded = data.added[0];
+  }
+  if (totalAdded > 0) {
+    state.source = 'uploaded';
+    document.querySelectorAll('#sourceTabs .tab').forEach(t => t.classList.toggle('active', t.dataset.source === 'uploaded'));
+    await fetchSessions();
+    if (firstAdded) selectSession(firstAdded);
+    showToast(`成功导入 ${totalAdded} 条对话`);
+  }
+}
+
+// Event bindings
+document.querySelectorAll('#sourceTabs .tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.source = btn.dataset.source;
+    document.querySelectorAll('#sourceTabs .tab').forEach(t => t.classList.toggle('active', t === btn));
+    $('workspaceSelect').value = '';
+    fetchSessions();
+  });
+});
+
+let searchTimer = null;
+$('searchInput').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(fetchSessions, 180);
+});
+$('workspaceSelect').addEventListener('change', fetchSessions);
+$('chkDeleted').addEventListener('change', fetchSessions);
+$('btnRefresh').addEventListener('click', () => { fetchSessions(); showToast('已刷新'); });
+
+$('chkSelectAll').addEventListener('change', (e) => {
+  if (e.target.checked) {
+    state.sessions.forEach(s => state.checked.set(`${s.source}:${s.id}`, { id: s.id, source: s.source }));
+  } else {
+    state.sessions.forEach(s => state.checked.delete(`${s.source}:${s.id}`));
+  }
+  renderList();
+});
+
+$('optionsRow').addEventListener('change', refreshPreview);
+
+$('btnExpMd').addEventListener('click', () => downloadSingle('md'));
+$('btnExpHtml').addEventListener('click', () => downloadSingle('html'));
+$('btnExpJson').addEventListener('click', () => downloadSingle('json'));
+$('btnExpRaw').addEventListener('click', () => downloadSingle('raw'));
+
+$('btnOpenCwd').addEventListener('click', async () => {
+  if (!state.active || !state.active.cwd) return;
+  const res = await fetch('/api/open-folder', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path: state.active.cwd }),
+  });
+  const data = await res.json();
+  if (!res.ok) showToast(data.error || '打开失败');
+});
+
+$('btnOpenExportDir').addEventListener('click', async () => {
+  if (!state.defaultExportDir) return;
+  const res = await fetch('/api/open-folder', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path: state.defaultExportDir }),
+  });
+  const data = await res.json();
+  if (!res.ok) showToast('导出目录尚未创建，先保存一次即可自动创建');
+});
+
+$('btnBatchZip').addEventListener('click', async () => {
+  const items = Array.from(state.checked.values());
+  if (!items.length) return;
+  const fmt = $('batchFormat').value;
+  showToast(`正在打包 ${items.length} 条会话...`);
+  const res = await fetch('/api/batch-export', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ items, format: fmt, options: getOptions() }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    showToast(err.error || '打包失败');
+    return;
+  }
+  const blob = await res.blob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `workbuddy_export_${items.length}sessions.zip`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast(`已下载 ${items.length} 条会话的打包文件`);
+});
+
+$('btnBatchSave').addEventListener('click', async () => {
+  const items = Array.from(state.checked.values());
+  if (!items.length) return;
+  const fmt = $('batchFormat').value;
+  showToast(`正在保存到本地目录...`);
+  const res = await fetch('/api/save-local', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ items, format: fmt, options: getOptions() }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    showToast(data.error || '保存失败');
+    return;
+  }
+  showToast(`已保存 ${data.files.length} 个文件到 ${data.output_dir}`);
+});
+
+// Drag & Drop upload
+const dz = $('dropzone');
+const fi = $('fileInput');
+dz.addEventListener('click', () => fi.click());
+fi.addEventListener('change', () => { uploadFiles(fi.files); fi.value = ''; });
+dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('dragover'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+dz.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dz.classList.remove('dragover');
+  uploadFiles(e.dataTransfer.files);
+});
+
+fetchSessions();
+</script>
+</body>
+</html>
