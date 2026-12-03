@@ -1,4 +1,4 @@
-"""Data models for WorkBuddy / CodeBuddy conversations and export options."""
+"""Data models for WorkBuddy / CodeBuddy / Antigravity / DeepSeek Harness conversations."""
 
 from __future__ import annotations
 
@@ -6,12 +6,23 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 
 
+SOURCE_LABELS = {
+    "workbuddy": "WorkBuddy",
+    "codebuddy": "CodeBuddy",
+    "antigravity": "Antigravity",
+    "dsh": "DeepSeek Harness",
+    "dsh-tavern": "DSH-Tavern",
+    "uploaded": "已导入",
+    "archive": "归档文件",
+}
+
+
 @dataclass
 class SessionSummary:
     """Lightweight metadata for a discovered conversation session."""
 
     id: str
-    source: str  # "workbuddy" | "codebuddy" | "archive"
+    source: str  # "workbuddy" | "codebuddy" | "antigravity" | "dsh" | "uploaded" | "archive"
     title: str
     custom_title: Optional[str] = None
     cwd: str = ""
@@ -21,6 +32,8 @@ class SessionSummary:
     created_at: Optional[int] = None  # epoch ms
     updated_at: Optional[int] = None  # epoch ms
     deleted: bool = False
+    is_subagent: bool = False
+    parent_id: str = ""
     jsonl_path: Optional[str] = None
     file_size: int = 0
     has_tool_results: bool = False
@@ -29,12 +42,17 @@ class SessionSummary:
     @property
     def display_title(self) -> str:
         t = (self.custom_title or self.title or "").strip()
-        return t if t else f"未命名会话 ({self.id[:8]})"
+        if t:
+            return t
+        if self.is_subagent and self.expert_id:
+            return f"[{self.expert_id}] ({self.id[:8]})"
+        return f"未命名会话 ({self.id[:8]})"
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "id": self.id,
             "source": self.source,
+            "source_label": SOURCE_LABELS.get(self.source, self.source),
             "title": self.title,
             "custom_title": self.custom_title,
             "display_title": self.display_title,
@@ -45,6 +63,8 @@ class SessionSummary:
             "created_at": self.created_at,
             "updated_at": self.updated_at,
             "deleted": self.deleted,
+            "is_subagent": self.is_subagent,
+            "parent_id": self.parent_id,
             "jsonl_path": self.jsonl_path,
             "file_size": self.file_size,
             "has_tool_results": self.has_tool_results,
@@ -54,7 +74,7 @@ class SessionSummary:
 
 @dataclass
 class ImageAttachment:
-    """Image attached to a user message via image_blob_ref."""
+    """Image attached to a user message via image_blob_ref or DSH attachment."""
 
     original_filename: str = "image.png"
     mime: str = "image/png"
@@ -142,7 +162,7 @@ class TimelineItem:
 
 @dataclass
 class ParsedConversation:
-    """Full parsed representation of a WorkBuddy / CodeBuddy conversation."""
+    """Full parsed representation of a conversation from any supported source."""
 
     id: str
     title: str
@@ -198,6 +218,7 @@ class ExportOptions:
     def from_dict(cls, data: dict[str, Any] | None) -> "ExportOptions":
         if not data:
             return cls()
+
         def _bool(key: str, default: bool) -> bool:
             v = data.get(key, default)
             if isinstance(v, str):

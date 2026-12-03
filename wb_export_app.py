@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Entry point for the WorkBuddy Conversation Exporter."""
+"""Standalone launcher script (`python wb_export_app.py`)."""
 
 import sys
 from wb_export.cli import main

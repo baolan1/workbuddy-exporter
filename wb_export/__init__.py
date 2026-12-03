@@ -1,3 +1,3 @@
-"""WorkBuddy & CodeBuddy Conversation Exporter."""
+"""AI Conversation Exporter (WorkBuddy / CodeBuddy / Antigravity / DeepSeek Harness)."""
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"

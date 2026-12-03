@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "workbuddy-exporter"
+version = "1.1.0"
+description = "Export conversations from WorkBuddy, CodeBuddy, Antigravity, and DeepSeek Harness to Markdown, HTML/PDF, JSON, or ZIP."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+
+[project.optional-dependencies]
+zstd = ["zstandard>=0.22"]
+
+[project.scripts]
+wb-export = "wb_export.cli:main"
+chat-export = "wb_export.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["wb_export*"]
+
+[tool.setuptools.package-data]
+wb_export = ["web/*.html"]

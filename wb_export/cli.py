@@ -1,8 +1,9 @@
-"""Command-line interface for WorkBuddy Conversation Exporter."""
+"""Command-line interface for AI Conversation Exporter (WorkBuddy / CodeBuddy / Antigravity / DSH)."""
 
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 from typing import Optional
@@ -15,10 +16,19 @@ from .exporters import (
     export_raw_zip_bytes,
     format_timestamp,
 )
-from .models import ExportOptions, ParsedConversation
+from .models import SOURCE_LABELS, ExportOptions, ParsedConversation
 from .parser import parse_jsonl_file, parse_zip_archive
 from .scanner import scan_all
 from .server import run_server
+
+SOURCE_CHOICES = ["all", "workbuddy", "codebuddy", "antigravity", "dsh", "dsh-tavern"]
+
+
+def _parse_dsh_homes(val: Optional[str]) -> Optional[list[Path]]:
+    if not val:
+        return None
+    parts = [Path(p.strip()) for p in val.split(os.pathsep) if p.strip()]
+    return parts or None
 
 
 def _add_export_option_flags(parser: argparse.ArgumentParser) -> None:
@@ -33,7 +43,7 @@ def _add_export_option_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--no-tools", action="store_true", help="不包含工具调用和结果")
     parser.add_argument("--no-tool-results", action="store_true", help="保留工具调用，但隐藏工具返回结果")
     parser.add_argument("--expand-persisted", action="store_true", help="展开 tool-results 中的超大完整输出")
-    parser.add_argument("--include-system-reminders", action="store_true", help="包含系统注入提示词 (<system-reminder>)")
+    parser.add_argument("--include-system-reminders", action="store_true", help="包含系统注入提示词")
     parser.add_argument("--include-system-events", action="store_true", help="包含系统事件（压缩摘要、任务通知等）")
     parser.add_argument("--no-timestamps", action="store_true", help="不显示时间戳")
     parser.add_argument("--no-metadata", action="store_true", help="不输出头部元信息")
@@ -100,7 +110,11 @@ def _cmd_list(args: argparse.Namespace) -> int:
         source=args.source,
         workbuddy_home=Path(args.workbuddy_home) if args.workbuddy_home else None,
         codebuddy_home=Path(args.codebuddy_home) if args.codebuddy_home else None,
+        antigravity_home=Path(args.antigravity_home) if args.antigravity_home else None,
+        dsh_homes=_parse_dsh_homes(args.dsh_home),
+        dsh_tavern_homes=_parse_dsh_homes(args.dsh_tavern_home),
         include_deleted=args.include_deleted,
+        include_subagents=args.include_subagents,
     )
     if args.search:
         q = args.search.lower()
@@ -115,8 +129,9 @@ def _cmd_list(args: argparse.Namespace) -> int:
     for idx, s in enumerate(sessions, 1):
         dt = format_timestamp(s.updated_at or s.created_at, "%Y-%m-%d %H:%M") or "—"
         size_kb = f"{s.file_size / 1024:.1f}KB"
-        del_flag = " [已删除]" if s.deleted else ""
-        print(f"{idx:3d}. [{s.source[:2].upper()}] {s.id}  ({dt}, {size_kb}){del_flag}")
+        src_tag = SOURCE_LABELS.get(s.source, s.source)
+        flags = (" [子会话]" if s.is_subagent else "") + (" [已删除]" if s.deleted else "")
+        print(f"{idx:3d}. [{src_tag}] {s.id}  ({dt}, {size_kb}){flags}")
         print(f"     标题: {s.display_title}")
         if s.cwd:
             print(f"     目录: {s.cwd}")
@@ -128,7 +143,11 @@ def _cmd_export(args: argparse.Namespace) -> int:
         source=args.source,
         workbuddy_home=Path(args.workbuddy_home) if args.workbuddy_home else None,
         codebuddy_home=Path(args.codebuddy_home) if args.codebuddy_home else None,
+        antigravity_home=Path(args.antigravity_home) if args.antigravity_home else None,
+        dsh_homes=_parse_dsh_homes(args.dsh_home),
+        dsh_tavern_homes=_parse_dsh_homes(args.dsh_tavern_home),
         include_deleted=args.include_deleted,
+        include_subagents=args.include_subagents,
     )
     if args.all:
         matched = sessions
@@ -150,7 +169,8 @@ def _cmd_export(args: argparse.Namespace) -> int:
         print(f"找到 {len(matched)} 条匹配会话，请使用更精确的 ID，或追加 --first / --all：\n")
         for s in matched[:15]:
             dt = format_timestamp(s.updated_at or s.created_at, "%Y-%m-%d %H:%M")
-            print(f"  {s.id}  ({dt}, {s.file_size / 1024:.1f}KB)  {s.display_title}")
+            src_tag = SOURCE_LABELS.get(s.source, s.source)
+            print(f"  [{src_tag}] {s.id}  ({dt}, {s.file_size / 1024:.1f}KB)  {s.display_title}")
         return 2
 
     if args.first:
@@ -158,7 +178,7 @@ def _cmd_export(args: argparse.Namespace) -> int:
 
     opts = _options_from_args(args)
     multi = len(matched) > 1
-    out_dir = args.output or (str(Path.cwd() / "workbuddy_exports") if multi else None)
+    out_dir = args.output or (str(Path.cwd() / "ai_chat_exports") if multi else None)
 
     for s in matched:
         if not s.jsonl_path:
@@ -179,7 +199,7 @@ def _cmd_convert(args: argparse.Namespace) -> int:
     if in_path.suffix.lower() == ".zip":
         convs = parse_zip_archive(in_path)
     else:
-        convs = [parse_jsonl_file(in_path, source="archive")]
+        convs = [parse_jsonl_file(in_path)]
     if not convs:
         print("错误：文件中未找到任何对话记录。", file=sys.stderr)
         return 1
@@ -194,38 +214,39 @@ def _cmd_convert(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="wb-export",
-        description="WorkBuddy / CodeBuddy 对话导出工具（支持可视化 Web UI 与命令行）",
+        description="AI 对话导出工具 — 支持 WorkBuddy / CodeBuddy / Antigravity / DeepSeek Harness",
     )
     p.add_argument("--workbuddy-home", help="自定义 .workbuddy 目录路径（默认 ~/.workbuddy）")
     p.add_argument("--codebuddy-home", help="自定义 .codebuddy 目录路径（默认 ~/.codebuddy）")
+    p.add_argument("--antigravity-home", help="自定义 Antigravity 目录路径（默认 ~/.gemini/antigravity）")
+    p.add_argument("--dsh-home", help="自定义 DeepSeek Harness 目录路径（自动识别 DSH_HOME / runtime-home / ~/.dsh）")
+    p.add_argument("--dsh-tavern-home", help="自定义 DSH-Tavern 目录路径（默认 ~/.dsh-tavern）")
 
     sub = p.add_subparsers(dest="command")
 
-    # serve
     p_serve = sub.add_parser("serve", help="启动本地可视化 Web 界面（默认命令）")
     p_serve.add_argument("--host", default="127.0.0.1", help="监听地址（默认 127.0.0.1）")
     p_serve.add_argument("--port", type=int, default=18765, help="监听端口（默认 18765）")
     p_serve.add_argument("--no-browser", action="store_true", help="启动后不自动打开浏览器")
 
-    # list
-    p_list = sub.add_parser("list", help="列出本机发现的所有 WorkBuddy / CodeBuddy 对话")
-    p_list.add_argument("-s", "--source", choices=["workbuddy", "codebuddy", "all"], default="workbuddy")
+    p_list = sub.add_parser("list", help="列出本机发现的所有对话")
+    p_list.add_argument("-s", "--source", choices=SOURCE_CHOICES, default="all", help="数据源（默认 all）")
     p_list.add_argument("-q", "--search", default="", help="按标题、ID 或工作区关键词过滤")
     p_list.add_argument("-n", "--limit", type=int, default=30, help="最多显示条数（0 表示全部）")
-    p_list.add_argument("--include-deleted", action="store_true", help="包含数据库中的已删除会话")
+    p_list.add_argument("--include-deleted", action="store_true", help="包含已删除会话")
+    p_list.add_argument("--include-subagents", action="store_true", help="包含子 Agent / 后台任务会话")
 
-    # export
-    p_exp = sub.add_parser("export", help="从本机数据库直接导出指定或全部对话")
+    p_exp = sub.add_parser("export", help="从本机直接导出指定或全部对话")
     p_exp.add_argument("target", nargs="?", default="", help="会话 ID（支持前缀）或标题关键词")
-    p_exp.add_argument("-s", "--source", choices=["workbuddy", "codebuddy", "all"], default="workbuddy")
+    p_exp.add_argument("-s", "--source", choices=SOURCE_CHOICES, default="all", help="数据源（默认 all）")
     p_exp.add_argument("--all", action="store_true", help="批量导出全部对话")
     p_exp.add_argument("--first", action="store_true", help="若有多条匹配，自动导出最新的一条")
     p_exp.add_argument("--include-deleted", action="store_true", help="允许匹配已删除会话")
+    p_exp.add_argument("--include-subagents", action="store_true", help="允许匹配子 Agent / 后台任务会话")
     _add_export_option_flags(p_exp)
 
-    # convert
-    p_conv = sub.add_parser("convert", help="将官方导出的 .zip 或原始 .jsonl 转为可读文档")
-    p_conv.add_argument("input_file", help="输入 .zip 或 .jsonl 文件路径")
+    p_conv = sub.add_parser("convert", help="将导出的 .zip / .jsonl / .jsonl.zstd 转为可读文档")
+    p_conv.add_argument("input_file", help="输入 .zip、.jsonl 或 .jsonl.zstd 文件路径")
     _add_export_option_flags(p_conv)
 
     return p
@@ -249,6 +270,9 @@ def main(argv: Optional[list[str]] = None) -> int:
             open_browser=not getattr(args, "no_browser", False),
             workbuddy_home=Path(args.workbuddy_home) if args.workbuddy_home else None,
             codebuddy_home=Path(args.codebuddy_home) if args.codebuddy_home else None,
+            antigravity_home=Path(args.antigravity_home) if args.antigravity_home else None,
+            dsh_homes=_parse_dsh_homes(args.dsh_home),
+            dsh_tavern_homes=_parse_dsh_homes(args.dsh_tavern_home),
         )
         return 0
 

@@ -1,4 +1,4 @@
-"""Local HTTP server and JSON API for the WorkBuddy Conversation Exporter Web UI."""
+"""Local HTTP server and JSON API for the AI Conversation Exporter Web UI."""
 
 from __future__ import annotations
 
@@ -25,9 +25,17 @@ from .exporters import (
     export_raw_zip_bytes,
 )
 from .models import ExportOptions, ParsedConversation, SessionSummary
-from .parser import parse_jsonl_file, parse_jsonl_lines, parse_zip_archive
+from .parser import (
+    decompress_zstd_bytes,
+    parse_any_jsonl_lines,
+    parse_jsonl_file,
+    parse_zip_archive,
+)
 from .scanner import (
+    default_antigravity_home,
     default_codebuddy_home,
+    default_dsh_homes,
+    default_dsh_tavern_homes,
     default_workbuddy_home,
     scan_all,
 )
@@ -36,23 +44,30 @@ WEB_DIR = Path(__file__).parent / "web"
 
 
 class ExporterState:
-    """Thread-safe cache for scanned local sessions and uploaded ZIP/JSONL conversations."""
+    """Thread-safe cache for scanned local sessions and uploaded conversations."""
 
     def __init__(
         self,
         workbuddy_home: Optional[Path] = None,
         codebuddy_home: Optional[Path] = None,
+        antigravity_home: Optional[Path] = None,
+        dsh_homes: Optional[list[Path]] = None,
+        dsh_tavern_homes: Optional[list[Path]] = None,
     ) -> None:
         self.workbuddy_home = workbuddy_home or default_workbuddy_home()
         self.codebuddy_home = codebuddy_home or default_codebuddy_home()
+        self.antigravity_home = antigravity_home or default_antigravity_home()
+        self.dsh_homes = dsh_homes if dsh_homes is not None else default_dsh_homes()
+        self.dsh_tavern_homes = dsh_tavern_homes if dsh_tavern_homes is not None else default_dsh_tavern_homes()
         self._lock = threading.Lock()
         self._uploaded_convs: dict[str, ParsedConversation] = {}
         self._uploaded_summaries: dict[str, SessionSummary] = {}
 
     def list_sessions(
         self,
-        source: str = "workbuddy",
+        source: str = "all",
         include_deleted: bool = False,
+        include_subagents: bool = False,
         query: str = "",
         workspace: str = "",
     ) -> dict[str, Any]:
@@ -60,20 +75,25 @@ class ExporterState:
             source="all",
             workbuddy_home=self.workbuddy_home,
             codebuddy_home=self.codebuddy_home,
+            antigravity_home=self.antigravity_home,
+            dsh_homes=self.dsh_homes,
+            dsh_tavern_homes=self.dsh_tavern_homes,
             include_deleted=include_deleted,
+            include_subagents=include_subagents,
             only_with_jsonl=True,
         )
         wb_count = sum(1 for s in local_all if s.source == "workbuddy")
         cb_count = sum(1 for s in local_all if s.source == "codebuddy")
+        agy_count = sum(1 for s in local_all if s.source == "antigravity")
+        dsh_count = sum(1 for s in local_all if s.source == "dsh")
+        tavern_count = sum(1 for s in local_all if s.source == "dsh-tavern")
 
         with self._lock:
             uploaded = list(self._uploaded_summaries.values())
         up_count = len(uploaded)
 
-        if source == "workbuddy":
-            pool = [s for s in local_all if s.source == "workbuddy"]
-        elif source == "codebuddy":
-            pool = [s for s in local_all if s.source == "codebuddy"]
+        if source in ("workbuddy", "codebuddy", "antigravity", "dsh", "dsh-tavern"):
+            pool = [s for s in local_all if s.source == source]
         elif source == "uploaded":
             pool = uploaded
         else:
@@ -100,13 +120,19 @@ class ExporterState:
             "counts": {
                 "workbuddy": wb_count,
                 "codebuddy": cb_count,
+                "antigravity": agy_count,
+                "dsh": dsh_count,
+                "dsh_tavern": tavern_count,
                 "uploaded": up_count,
-                "all": wb_count + cb_count + up_count,
+                "all": wb_count + cb_count + agy_count + dsh_count + tavern_count + up_count,
             },
             "paths": {
                 "workbuddy_home": str(self.workbuddy_home),
                 "codebuddy_home": str(self.codebuddy_home),
-                "default_export_dir": str(Path.home() / "Downloads" / "WorkBuddy-Exports"),
+                "antigravity_home": str(self.antigravity_home),
+                "dsh_homes": [str(p) for p in self.dsh_homes],
+                "dsh_tavern_homes": [str(p) for p in self.dsh_tavern_homes],
+                "default_export_dir": str(Path.home() / "Downloads" / "AI-Chat-Exports"),
             },
         }
 
@@ -115,12 +141,16 @@ class ExporterState:
             if session_id in self._uploaded_convs and source in ("", "uploaded", "archive", "all"):
                 return self._uploaded_convs[session_id]
 
-        scan_src = source if source in ("workbuddy", "codebuddy") else "all"
+        scan_src = source if source in ("workbuddy", "codebuddy", "antigravity", "dsh", "dsh-tavern") else "all"
         sessions = scan_all(
             source=scan_src,
             workbuddy_home=self.workbuddy_home,
             codebuddy_home=self.codebuddy_home,
+            antigravity_home=self.antigravity_home,
+            dsh_homes=self.dsh_homes,
+            dsh_tavern_homes=self.dsh_tavern_homes,
             include_deleted=True,
+            include_subagents=True,
             only_with_jsonl=True,
         )
         for s in sessions:
@@ -143,9 +173,11 @@ class ExporterState:
                 except OSError:
                     pass
         else:
+            if lower.endswith(".zstd") or lower.endswith(".zst"):
+                raw_bytes = decompress_zstd_bytes(raw_bytes)
             lines = raw_bytes.decode("utf-8", errors="replace").splitlines()
-            sid = Path(filename).stem
-            conv = parse_jsonl_lines(lines, session_id=sid, source="uploaded")
+            sid = Path(filename).stem.replace(".jsonl", "")
+            conv = parse_any_jsonl_lines(lines, session_id=sid, source="uploaded")
             convs = [conv]
 
         with self._lock:
@@ -188,7 +220,6 @@ def _open_in_os_explorer(target: Path) -> None:
 def make_handler(state: ExporterState):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:
-            # Keep terminal output quiet unless debugging
             if os.environ.get("WB_EXPORT_DEBUG"):
                 super().log_message(format, *args)
 
@@ -238,8 +269,9 @@ def make_handler(state: ExporterState):
 
             if path == "/api/sessions":
                 data = state.list_sessions(
-                    source=qs.get("source", "workbuddy"),
+                    source=qs.get("source", "all"),
                     include_deleted=qs.get("include_deleted", "0") in ("1", "true"),
+                    include_subagents=qs.get("include_subagents", "0") in ("1", "true"),
                     query=qs.get("q", ""),
                     workspace=qs.get("workspace", ""),
                 )
@@ -337,7 +369,7 @@ def make_handler(state: ExporterState):
                     self._send_bytes(
                         zip_bytes,
                         "application/zip",
-                        download_filename=f"workbuddy_export_{len(convs)}sessions_{stamp}.zip",
+                        download_filename=f"ai_chat_export_{len(convs)}sessions_{stamp}.zip",
                     )
                 except Exception as exc:
                     self._send_json({"error": str(exc)}, 400)
@@ -350,7 +382,7 @@ def make_handler(state: ExporterState):
                     fmt = str(payload.get("format") or "md").lower()
                     opts = ExportOptions.from_dict(payload.get("options"))
                     out_dir_str = str(payload.get("output_dir") or "").strip()
-                    out_dir = Path(out_dir_str) if out_dir_str else (Path.home() / "Downloads" / "WorkBuddy-Exports")
+                    out_dir = Path(out_dir_str) if out_dir_str else (Path.home() / "Downloads" / "AI-Chat-Exports")
                     out_dir.mkdir(parents=True, exist_ok=True)
                     saved_files: list[str] = []
                     for it in req_items:
@@ -359,7 +391,6 @@ def make_handler(state: ExporterState):
                             continue
                         ext = "zip" if fmt == "raw" else fmt
                         target = out_dir / default_export_filename(c, ext)
-                        # Deduplicate if file exists
                         idx = 2
                         while target.exists():
                             target = out_dir / f"{target.stem}_{idx}{target.suffix}"
@@ -405,20 +436,31 @@ def run_server(
     open_browser: bool = True,
     workbuddy_home: Optional[Path] = None,
     codebuddy_home: Optional[Path] = None,
+    antigravity_home: Optional[Path] = None,
+    dsh_homes: Optional[list[Path]] = None,
+    dsh_tavern_homes: Optional[list[Path]] = None,
 ) -> None:
     """Start the local Web UI HTTP server."""
-    state = ExporterState(workbuddy_home=workbuddy_home, codebuddy_home=codebuddy_home)
+    state = ExporterState(
+        workbuddy_home=workbuddy_home,
+        codebuddy_home=codebuddy_home,
+        antigravity_home=antigravity_home,
+        dsh_homes=dsh_homes,
+        dsh_tavern_homes=dsh_tavern_homes,
+    )
     handler = make_handler(state)
-    # Try requested port, fallback to OS-assigned port if busy
     try:
         httpd = ThreadingHTTPServer((host, port), handler)
     except OSError:
         httpd = ThreadingHTTPServer((host, 0), handler)
     actual_port = httpd.server_address[1]
     url = f"http://{host}:{actual_port}"
-    print(f"WorkBuddy 对话导出工具已启动: {url}")
-    print(f"  WorkBuddy 目录: {state.workbuddy_home}")
-    print(f"  CodeBuddy 目录: {state.codebuddy_home}")
+    print(f"AI 对话导出工具已启动: {url}")
+    print(f"  WorkBuddy:        {state.workbuddy_home}")
+    print(f"  CodeBuddy:        {state.codebuddy_home}")
+    print(f"  Antigravity:      {state.antigravity_home}")
+    print(f"  DeepSeek Harness: {', '.join(str(p) for p in state.dsh_homes)}")
+    print(f"  DSH-Tavern:       {', '.join(str(p) for p in state.dsh_tavern_homes)}")
     print("  按 Ctrl+C 停止服务。")
     if open_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()

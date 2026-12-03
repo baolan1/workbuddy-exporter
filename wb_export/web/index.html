@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>WorkBuddy 对话导出工具</title>
+<title>AI 对话导出工具 — WorkBuddy / Antigravity / DeepSeek Harness</title>
 <style>
 :root {
   --bg: #f4f6fa;
@@ -15,8 +15,6 @@
   --primary: #2563eb;
   --primary-hover: #1d4ed8;
   --primary-soft: #eff6ff;
-  --success: #16a34a;
-  --danger: #dc2626;
   --radius: 10px;
 }
 * { box-sizing: border-box; }
@@ -29,25 +27,27 @@ body {
   flex-direction: column;
 }
 header {
-  height: 56px;
-  padding: 0 20px;
+  min-height: 56px;
+  padding: 6px 16px;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
+  flex-wrap: wrap;
   flex-shrink: 0;
 }
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   font-weight: 700;
-  font-size: 16px;
+  font-size: 15px;
+  white-space: nowrap;
 }
 .brand-badge {
-  background: linear-gradient(135deg, #2563eb, #4f46e5);
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
   color: #fff;
   width: 28px;
   height: 28px;
@@ -55,27 +55,29 @@ header {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  font-size: 13px;
 }
 .tabs {
   display: flex;
-  gap: 6px;
+  gap: 4px;
   background: var(--panel-alt);
   padding: 4px;
   border-radius: 9px;
   border: 1px solid var(--border);
+  flex-wrap: wrap;
 }
 .tab {
   border: none;
   background: transparent;
-  padding: 5px 12px;
+  padding: 5px 10px;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--muted);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  white-space: nowrap;
 }
 .tab.active {
   background: var(--panel);
@@ -121,7 +123,7 @@ header {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 380px 1fr;
+  grid-template-columns: 390px 1fr;
 }
 .left-pane {
   background: var(--panel);
@@ -150,17 +152,18 @@ header {
 .search-input:focus, .select-input:focus { border-color: var(--primary); }
 .filter-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 10px;
   font-size: 12px;
   color: var(--muted);
 }
-.filter-row label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.filter-row label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 
 .dropzone {
   margin: 10px 12px 0;
-  padding: 10px 12px;
+  padding: 9px 12px;
   border: 1.5px dashed #94a3b8;
   border-radius: 9px;
   background: var(--panel-alt);
@@ -184,7 +187,7 @@ header {
   display: flex;
   align-items: flex-start;
   gap: 9px;
-  padding: 10px 10px;
+  padding: 10px;
   border-radius: 9px;
   cursor: pointer;
   border: 1px solid transparent;
@@ -227,8 +230,12 @@ header {
 }
 .pill-wb { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
 .pill-cb { background: #f0fdf4; color: #15803d; border-color: #bbf7d0; }
+.pill-agy { background: #f5f3ff; color: #6d28d9; border-color: #ddd6fe; }
+.pill-dsh { background: #ecfeff; color: #0e7490; border-color: #a5f3fc; }
+.pill-tavern { background: #fdf2f8; color: #be185d; border-color: #fbcfe8; }
 .pill-up { background: #fef3c7; color: #b45309; border-color: #fde68a; }
 .pill-del { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+.pill-sub { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
 
 .batch-bar {
   padding: 10px 12px;
@@ -276,7 +283,7 @@ header {
 .options-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 16px;
+  gap: 10px 15px;
   align-items: center;
   font-size: 12.5px;
   color: var(--text);
@@ -342,14 +349,17 @@ header {
 <body>
 <header>
   <div class="brand">
-    <span class="brand-badge">WB</span>
-    <span>WorkBuddy 对话导出工具</span>
+    <span class="brand-badge">AI</span>
+    <span>AI 对话导出工具</span>
   </div>
   <div class="tabs" id="sourceTabs">
-    <button class="tab active" data-source="workbuddy">WorkBuddy <span class="cnt" id="cnt-wb">0</span></button>
+    <button class="tab active" data-source="all">全部 <span class="cnt" id="cnt-all">0</span></button>
+    <button class="tab" data-source="workbuddy">WorkBuddy <span class="cnt" id="cnt-wb">0</span></button>
+    <button class="tab" data-source="antigravity">Antigravity <span class="cnt" id="cnt-agy">0</span></button>
+    <button class="tab" data-source="dsh">DeepSeek Harness <span class="cnt" id="cnt-dsh">0</span></button>
+    <button class="tab" data-source="dsh-tavern">DSH-Tavern <span class="cnt" id="cnt-tavern">0</span></button>
     <button class="tab" data-source="codebuddy">CodeBuddy <span class="cnt" id="cnt-cb">0</span></button>
-    <button class="tab" data-source="uploaded">已导入文件 <span class="cnt" id="cnt-up">0</span></button>
-    <button class="tab" data-source="all">全部 <span class="cnt" id="cnt-all">0</span></button>
+    <button class="tab" data-source="uploaded">已导入 <span class="cnt" id="cnt-up">0</span></button>
   </div>
   <div class="header-right">
     <button class="btn btn-sm" id="btnRefresh">刷新列表</button>
@@ -360,8 +370,8 @@ header {
 <div class="workspace">
   <aside class="left-pane">
     <div class="dropzone" id="dropzone">
-      拖拽或点击导入官方导出的 <strong>.zip</strong> / <strong>.jsonl</strong> 对话文件
-      <input type="file" id="fileInput" accept=".zip,.jsonl" multiple style="display:none">
+      拖拽或点击导入 <strong>.zip</strong> / <strong>.jsonl</strong> / <strong>.jsonl.zstd</strong> 对话文件
+      <input type="file" id="fileInput" accept=".zip,.jsonl,.zstd,.zst" multiple style="display:none">
     </div>
     <div class="filters">
       <input type="text" class="search-input" id="searchInput" placeholder="搜索标题、会话 ID、工作区、模型...">
@@ -369,13 +379,14 @@ header {
         <option value="">全部工作区</option>
       </select>
       <div class="filter-row">
-        <label><input type="checkbox" id="chkDeleted"> 显示已删除会话</label>
-        <label><input type="checkbox" id="chkSelectAll"> 全选当前列表</label>
+        <label><input type="checkbox" id="chkSubagents"> 子会话 / 后台</label>
+        <label><input type="checkbox" id="chkDeleted"> 已删除</label>
+        <label><input type="checkbox" id="chkSelectAll"> 全选当前</label>
       </div>
     </div>
     <div class="session-list" id="sessionList"></div>
     <div class="batch-bar">
-      <span id="batchCount">已选 0 个会话</span>
+      <span id="batchCount">已选 0 个</span>
       <div style="display:flex;gap:6px;align-items:center;">
         <select class="select-input" id="batchFormat" style="width:auto;padding:4px 8px;font-size:12px;">
           <option value="md">Markdown (.md)</option>
@@ -393,8 +404,8 @@ header {
     <div class="toolbar">
       <div class="toolbar-top">
         <div style="min-width:0;">
-          <div class="active-title" id="activeTitle">请选择左侧会话，或拖入 .zip / .jsonl 文件</div>
-          <div class="active-stats" id="activeStats">支持一键导出 Markdown、独立离线 HTML（可打印 PDF）、结构化 JSON 与原始归档 ZIP</div>
+          <div class="active-title" id="activeTitle">请选择左侧会话，或拖入 .zip / .jsonl / .jsonl.zstd 文件</div>
+          <div class="active-stats" id="activeStats">支持 WorkBuddy、Antigravity、DeepSeek Harness、CodeBuddy 一键导出 Markdown / HTML / PDF / JSON</div>
         </div>
         <div class="export-btns">
           <button class="btn btn-primary btn-sm" id="btnExpMd" disabled>导出 Markdown</button>
@@ -419,9 +430,9 @@ header {
     <div class="preview-wrap">
       <iframe class="preview-frame" id="previewFrame" style="display:none;"></iframe>
       <div class="empty-state" id="emptyState">
-        <h2>WorkBuddy 对话实时预览</h2>
-        <div>点击左侧任意会话即可实时预览，调整上方选项可即时过滤思考过程、工具调用与截断长度。</div>
-        <div style="font-size:12px;">提示：导出为 HTML 后，点击页面右上角「打印 / 存为 PDF」即可获得排版精美的 PDF 文档。</div>
+        <h2>AI 对话实时预览</h2>
+        <div>自动汇总本机 WorkBuddy、Antigravity、DeepSeek Harness 与 CodeBuddy 历史对话。</div>
+        <div style="font-size:12px;">点击左侧任意会话即可预览；导出为 HTML 后，点击右上角「打印 / 存为 PDF」即可输出精美 PDF。</div>
       </div>
     </div>
   </section>
@@ -431,11 +442,20 @@ header {
 
 <script>
 const state = {
-  source: 'workbuddy',
+  source: 'all',
   sessions: [],
   active: null,
-  checked: new Map(), // key: source:id -> {id, source}
+  checked: new Map(),
   defaultExportDir: '',
+};
+
+const SOURCE_STYLE = {
+  workbuddy: { label: 'WorkBuddy', cls: 'pill-wb' },
+  codebuddy: { label: 'CodeBuddy', cls: 'pill-cb' },
+  antigravity: { label: 'Antigravity', cls: 'pill-agy' },
+  dsh: { label: 'DeepSeek Harness', cls: 'pill-dsh' },
+  'dsh-tavern': { label: 'DSH-Tavern', cls: 'pill-tavern' },
+  uploaded: { label: '已导入', cls: 'pill-up' },
 };
 
 const $ = (id) => document.getElementById(id);
@@ -489,6 +509,7 @@ async function fetchSessions() {
   const params = new URLSearchParams({
     source: state.source,
     include_deleted: $('chkDeleted').checked ? '1' : '0',
+    include_subagents: $('chkSubagents').checked ? '1' : '0',
     q: $('searchInput').value.trim(),
     workspace: $('workspaceSelect').value,
   });
@@ -499,10 +520,12 @@ async function fetchSessions() {
 
   $('cnt-wb').textContent = data.counts.workbuddy;
   $('cnt-cb').textContent = data.counts.codebuddy;
+  $('cnt-agy').textContent = data.counts.antigravity;
+  $('cnt-dsh').textContent = data.counts.dsh;
+  $('cnt-tavern').textContent = data.counts.dsh_tavern;
   $('cnt-up').textContent = data.counts.uploaded;
   $('cnt-all').textContent = data.counts.all;
 
-  // Preserve current workspace selection while refreshing dropdown
   const curWs = $('workspaceSelect').value;
   const wsSel = $('workspaceSelect');
   wsSel.innerHTML = '<option value="">全部工作区 (' + data.workspaces.length + ')</option>';
@@ -550,11 +573,18 @@ function renderList() {
 
     const meta = document.createElement('div');
     meta.className = 'session-meta';
+    const st = SOURCE_STYLE[s.source] || { label: s.source, cls: '' };
     const srcPill = document.createElement('span');
-    srcPill.className = 'pill ' + (s.source === 'workbuddy' ? 'pill-wb' : s.source === 'codebuddy' ? 'pill-cb' : 'pill-up');
-    srcPill.textContent = s.source === 'workbuddy' ? 'WorkBuddy' : s.source === 'codebuddy' ? 'CodeBuddy' : '已导入';
+    srcPill.className = 'pill ' + st.cls;
+    srcPill.textContent = st.label;
     meta.appendChild(srcPill);
 
+    if (s.is_subagent) {
+      const subP = document.createElement('span');
+      subP.className = 'pill pill-sub';
+      subP.textContent = '子会话';
+      meta.appendChild(subP);
+    }
     if (s.deleted) {
       const delP = document.createElement('span');
       delP.className = 'pill pill-del';
@@ -581,7 +611,7 @@ function renderList() {
 
 function updateBatchBar() {
   const n = state.checked.size;
-  $('batchCount').textContent = `已选 ${n} 个会话`;
+  $('batchCount').textContent = `已选 ${n} 个`;
   $('btnBatchZip').disabled = n === 0;
   $('btnBatchSave').disabled = n === 0;
 }
@@ -657,7 +687,6 @@ async function uploadFiles(files) {
   }
 }
 
-// Event bindings
 document.querySelectorAll('#sourceTabs .tab').forEach(btn => {
   btn.addEventListener('click', () => {
     state.source = btn.dataset.source;
@@ -674,6 +703,7 @@ $('searchInput').addEventListener('input', () => {
 });
 $('workspaceSelect').addEventListener('change', fetchSessions);
 $('chkDeleted').addEventListener('change', fetchSessions);
+$('chkSubagents').addEventListener('change', fetchSessions);
 $('btnRefresh').addEventListener('click', () => { fetchSessions(); showToast('已刷新'); });
 
 $('chkSelectAll').addEventListener('change', (e) => {
@@ -732,7 +762,7 @@ $('btnBatchZip').addEventListener('click', async () => {
   const blob = await res.blob();
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `workbuddy_export_${items.length}sessions.zip`;
+  a.download = `ai_chat_export_${items.length}sessions.zip`;
   a.click();
   URL.revokeObjectURL(a.href);
   showToast(`已下载 ${items.length} 条会话的打包文件`);
@@ -742,7 +772,7 @@ $('btnBatchSave').addEventListener('click', async () => {
   const items = Array.from(state.checked.values());
   if (!items.length) return;
   const fmt = $('batchFormat').value;
-  showToast(`正在保存到本地目录...`);
+  showToast('正在保存到本地目录...');
   const res = await fetch('/api/save-local', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -756,7 +786,6 @@ $('btnBatchSave').addEventListener('click', async () => {
   showToast(`已保存 ${data.files.length} 个文件到 ${data.output_dir}`);
 });
 
-// Drag & Drop upload
 const dz = $('dropzone');
 const fi = $('fileInput');
 dz.addEventListener('click', () => fi.click());

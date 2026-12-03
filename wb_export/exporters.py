@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Optional
 
 from .markdown_util import markdown_to_html
-from .models import ExportOptions, ParsedConversation, TimelineItem
+from .models import SOURCE_LABELS, ExportOptions, ParsedConversation, TimelineItem
 from .parser import resolve_image_bytes
 
 _ILLEGAL_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
@@ -387,7 +387,7 @@ def export_html(
         meta_html = f"""
         <div class="meta-grid">
           <div class="meta-item"><span class="meta-k">会话 ID</span><span class="meta-v"><code>{html.escape(conv.id)}</code></span></div>
-          <div class="meta-item"><span class="meta-k">来源</span><span class="meta-v">{html.escape(conv.source)}</span></div>
+          <div class="meta-item"><span class="meta-k">来源</span><span class="meta-v">{html.escape(SOURCE_LABELS.get(conv.source, conv.source))}</span></div>
           <div class="meta-item"><span class="meta-k">时间范围</span><span class="meta-v">{html.escape(t_start)} ~ {html.escape(t_end)}</span></div>
           <div class="meta-item"><span class="meta-k">模型</span><span class="meta-v">{html.escape(models_str)}</span></div>
           <div class="meta-item meta-wide"><span class="meta-k">工作区</span><span class="meta-v"><code>{html.escape(conv.cwd or '—')}</code></span></div>
@@ -801,18 +801,25 @@ def export_json(
 # ---------------------------------------------------------------------------
 
 def export_raw_zip_bytes(conv: ParsedConversation) -> bytes:
-    """Package raw JSONL + tool-results/ + manifest.json compatible with WorkBuddy export."""
+    """Package raw conversation file (+ tool-results/ & subagents/ if present) with manifest.json."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         manifest = {
             "version": 1,
+            "source": conv.source,
             "exportedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
             "conversations": [{"id": conv.id, "name": conv.title}],
         }
         zf.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
         if conv.jsonl_path and Path(conv.jsonl_path).is_file():
             jp = Path(conv.jsonl_path)
-            zf.write(jp, arcname=f"{conv.id}.jsonl")
+            if jp.name.endswith(".zstd") or jp.name.endswith(".zst"):
+                arc_main = f"{conv.id}/{jp.name}"
+            elif conv.source == "antigravity":
+                arc_main = f"{conv.id}/{jp.name}"
+            else:
+                arc_main = f"{conv.id}.jsonl"
+            zf.write(jp, arcname=arc_main)
             sibling = jp.with_suffix("")
             tr_dir = sibling / "tool-results"
             if tr_dir.is_dir():
